@@ -112,3 +112,19 @@ def trajectory_metrics(
             }
         )
     return metrics, errors
+
+
+def sampled_trajectory(
+    field: TensorField, orbit: Orbit, config: Integration
+) -> tuple[FloatArray, FloatArray, FloatArray]:
+    """Return reference and forecast states at the same times for one orbit."""
+
+    steps = config.steps_per_period * config.periods
+    normalized_time = np.arange(steps + 1) / config.steps_per_period
+    reference = state_at_time(orbit, normalized_time * orbit.period)
+    initial = torch.from_numpy(reference[:1].copy())
+    step = torch.tensor(
+        [orbit.period / config.steps_per_period], dtype=initial.dtype
+    )
+    prediction = integrate_rk4(field, initial, step, steps)[0].numpy()
+    return normalized_time, reference, prediction

@@ -12,7 +12,7 @@ import pandas as pd
 import torch
 
 from .config import Integration, OrbitDesign, Training, Units
-from .evaluate import field_metrics, trajectory_metrics
+from .evaluate import field_metrics, sampled_trajectory, trajectory_metrics
 from .kepler import FloatArray, Orbit, make_orbits, sample_orbit
 from .model import fit, hamiltonian_field
 
@@ -139,11 +139,19 @@ def run(output: Path, figures: Path, pilot: bool) -> None:
             for orbit in orbits["validation"]
         ]
     )
-    near_top_e = np.array([orbit.band == 2 for orbit in orbits["test"]])
+    highest_band = len(design.eccentricity_edges) - 2
+    near_top_e = np.array(
+        [orbit.band == highest_band for orbit in orbits["test"]]
+    )
+    band_center = sum(design.eccentricity_edges[-2:]) / 2
+    example = min(
+        (orbit for orbit in orbits["test"] if orbit.band == highest_band),
+        key=lambda orbit: abs(orbit.eccentricity - band_center),
+    )
     plot_curves: dict[str, list[FloatArray]] = {
         sampling: [] for sampling in METHODS
     }
-    all_metrics, all_history = [], []
+    all_metrics, all_history, examples = [], [], []
     for points in design.training_sizes:
         for sampling in METHODS:
             states = np.concatenate(
@@ -179,6 +187,25 @@ def run(output: Path, figures: Path, pilot: bool) -> None:
                     all_metrics.append(row | local_metrics | trajectory)
                 if points == design.training_sizes[0]:
                     plot_curves[sampling].append(errors[near_top_e])
+                    if seed == training.seeds[0]:
+                        time, exact, predicted = sampled_trajectory(
+                            field, example, integration
+                        )
+                        examples.append(
+                            pd.DataFrame(
+                                {
+                                    "orbit": example.identifier,
+                                    "eccentricity": example.eccentricity,
+                                    "seed": seed,
+                                    "sampling": sampling,
+                                    "t_over_period": time,
+                                    "ref_q_x": exact[:, 0],
+                                    "ref_q_y": exact[:, 1],
+                                    "q_x": predicted[:, 0],
+                                    "q_y": predicted[:, 1],
+                                }
+                            )
+                        )
 
     data = pd.DataFrame(all_metrics)
     if not np.isfinite(data[list(METRICS)].to_numpy()).all():
@@ -186,6 +213,9 @@ def run(output: Path, figures: Path, pilot: bool) -> None:
     data.to_csv(output / "metrics.csv", index=False)
     summarise(data).to_csv(output / "summary.csv", index=False)
     pd.DataFrame(all_history).to_csv(output / "training.csv", index=False)
+    pd.concat(examples, ignore_index=True).to_csv(
+        output / "example_trajectory.csv", index=False
+    )
     _plot_sampling(figures, design.training_sizes[0])
     _plot_errors(
         figures,
