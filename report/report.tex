@@ -1,0 +1,25 @@
+
+\documentclass[a4paper,article,14pt]{extarticle}
+% Keep equation link destinations unique with autonum.
+\PassOptionsToPackage{hypertexnames=false}{hyperref}
+\usepackage{spbudiploma_tempora}
+\usepackage{euscript}
+\usepackage{longtable}
+\usepackage{makecell}
+\usepackage[pdftex]{graphicx}
+\usepackage{amsthm,amssymb, amsmath}
+\usepackage{textcomp}
+
+\begin{document}
+\input{titlepage.tex}
+\tableofcontents
+\pagebreak
+
+\input{sections/introduction}
+\input{sections/problem}
+\input{sections/literature}
+\input{sections/method}
+\input{sections/results}
+\input{sections/conclusion}
+\input{sections/references}
+\end{document}
