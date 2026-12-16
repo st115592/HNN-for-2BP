@@ -16,3 +16,4 @@ report/*.synctex.gz
 report/*.toc
 report/report.pdf
 pilot/
+.study-cache/

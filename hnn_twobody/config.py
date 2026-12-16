@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from math import sqrt
+from math import sqrt, isfinite
 
 
 @dataclass(frozen=True)
@@ -10,7 +10,10 @@ class Units:
     gravitational_parameter_m3_s2: float = 4.0e14
 
     def __post_init__(self) -> None:
-        if self.length_m <= 0 or self.gravitational_parameter_m3_s2 <= 0:
+        if not all(
+            isfinite(x) and x > 0
+            for x in (self.length_m, self.gravitational_parameter_m3_s2)
+        ):
             raise ValueError("Reference length and gravity must be positive.")
 
     @property
@@ -51,3 +54,13 @@ class Integration:
     steps_per_period: int = 256
     periods: int = 5
     refinement_factor: int = 2
+
+    def __post_init__(self) -> None:
+        if (
+            self.steps_per_period < 1
+            or self.periods < 1
+            or self.refinement_factor < 2
+        ):
+            raise ValueError(
+                "Positive duration and real step refinement required."
+            )

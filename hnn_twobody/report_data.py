@@ -49,6 +49,8 @@ def _comparison(
     paired = selection.pivot(
         index=["seed", "orbit"], columns="sampling", values=metric
     )
+    if set(paired.columns) != set(METHODS) or paired.isna().any().any():
+        raise ValueError("Incomplete pairs in experiment.")
     medians = paired.groupby(level="seed").median()
     return (
         int((paired["angle"] < paired["time"]).sum()),

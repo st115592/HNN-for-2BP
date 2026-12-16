@@ -58,7 +58,7 @@ def plot_field_comparison(
         axis.set_xticks(bands, labels)
         axis.set_ylim(bottom=0)
         axis.grid(axis="y", alpha=0.25)
-    axes[0].set_ylabel("Ошибка ускорения, %")
+    axes[0].set_ylabel("Ошибка $\\dot p$, %")
     axes[1].legend(frameon=False, loc="lower left", fontsize=8)
     figure.savefig(
         figures / "field_comparison.pdf", metadata={"CreationDate": None}

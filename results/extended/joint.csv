@@ -1,0 +1,13 @@
+points,band,local,pairs,improved,both,opposite,phase_larger
+32,0,pdot_peri,256,96,52,44,256
+32,0,acc_peri,256,129,59,70,256
+32,1,pdot_peri,256,149,55,94,256
+32,1,acc_peri,256,182,68,114,256
+32,2,pdot_peri,256,203,77,126,256
+32,2,acc_peri,256,203,67,136,256
+64,0,pdot_peri,256,119,73,46,256
+64,0,acc_peri,256,123,74,49,256
+64,1,pdot_peri,256,159,104,55,256
+64,1,acc_peri,256,152,91,61,256
+64,2,pdot_peri,256,219,123,96,255
+64,2,acc_peri,256,194,109,85,255

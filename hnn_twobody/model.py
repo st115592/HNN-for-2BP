@@ -13,10 +13,11 @@ TensorField: TypeAlias = Callable[[Tensor], Tensor]
 class HamiltonianNetwork(nn.Module):
     """Fit one scalar and use its input gradient as a Hamiltonian field."""
 
-    def __init__(self, width: int) -> None:
+    def __init__(self, width: int, known_kinetic: bool = False) -> None:
         super().__init__()
+        self.known_kinetic = known_kinetic
         self.layers = nn.Sequential(
-            nn.Linear(4, width),
+            nn.Linear(2 if known_kinetic else 4, width),
             nn.Tanh(),
             nn.Linear(width, width),
             nn.Tanh(),
@@ -26,6 +27,10 @@ class HamiltonianNetwork(nn.Module):
     def forward(self, state: Tensor) -> Tensor:
         if state.ndim == 0 or state.shape[-1] != 4:
             raise ValueError("The last tensor axis must have four components.")
+        if self.known_kinetic:
+            # Cheng (2026): use the known dimensionless T = |p|^2 / 2.
+            kinetic = 0.5 * state[..., 2:].square().sum(-1)
+            return kinetic + self.layers(state[..., :2]).squeeze(-1)
         return self.layers(state).squeeze(-1)
 
 
@@ -47,22 +52,53 @@ def fit(
     config: Training,
     seed: int,
 ) -> tuple[HamiltonianNetwork, list[dict[str, float | int]]]:
+    models, history = fit_paired(
+        train_states, {"angle": validation_states}, config, seed
+    )
+    return models["angle"], history
+
+
+def fit_paired(
+    train_states: FloatArray,
+    validation: dict[str, FloatArray],
+    config: Training,
+    seed: int,
+    known_kinetic: bool = False,
+    weights: FloatArray | None = None,
+) -> tuple[dict[str, HamiltonianNetwork], list[dict[str, float | int]]]:
+    """Choose one checkpoint per validation measure along one training run."""
+    from copy import deepcopy
+
     torch.manual_seed(seed)
     shuffle = torch.Generator().manual_seed(seed)
-    model = HamiltonianNetwork(config.width)
+    model = HamiltonianNetwork(config.width, known_kinetic)
     optimizer = torch.optim.Adam(model.parameters(), lr=config.learning_rate)
     train = torch.from_numpy(train_states)
     train_target = torch.from_numpy(exact_field(train_states))
-    val = torch.from_numpy(validation_states)
-    val_target = torch.from_numpy(exact_field(validation_states))
-    if train.ndim != 2 or val.ndim != 2 or not len(train) or not len(val):
+    if (
+        not validation
+        or train.ndim != 2
+        or not len(train)
+        or any(x.ndim != 2 or not len(x) for x in validation.values())
+    ):
         raise ValueError(
             "Expected nonempty training and validation state matrices."
         )
 
+    if weights is not None and (
+        weights.shape != (len(train),)
+        or not torch.isfinite(torch.from_numpy(weights)).all()
+        or (weights <= 0).any()
+    ):
+        raise ValueError("Expected one positive weight per observation.")
+    importance = None if weights is None else torch.from_numpy(weights)
+    checks = {
+        key: (torch.from_numpy(x), torch.from_numpy(exact_field(x)))
+        for key, x in validation.items()
+    }
     history = []
-    best_loss = float("inf")
-    best_state = None
+    best_loss = dict.fromkeys(checks, float("inf"))
+    best = {}
     update = 0
     while update < config.updates:
         order = torch.randperm(len(train), generator=shuffle)
@@ -71,7 +107,10 @@ def fit(
             prediction = hamiltonian_field(
                 model, train[indices], differentiable=True
             )
-            loss = (prediction - train_target[indices]).square().mean()
+            errors = (prediction - train_target[indices]).square()
+            if importance is not None:
+                errors = errors * importance[indices, None]
+            loss = errors.mean()
             loss.backward()
             optimizer.step()
             update += 1
@@ -79,30 +118,26 @@ def fit(
                 update % config.validation_interval == 0
                 or update == config.updates
             ):
-                val_error = hamiltonian_field(model, val) - val_target
-                val_loss = val_error.square().mean().item()
-                history.append(
-                    {
-                        "update": update,
-                        "batch_mse": loss.item(),
-                        "validation_mse": val_loss,
-                    }
-                )
-                if val_loss < best_loss:
-                    best_loss = val_loss
-                    best_state = {
-                        name: value.detach().clone()
-                        for name, value in model.state_dict().items()
-                    }
+                row = {"update": update, "batch_mse": loss.item()}
+                for key, (val, target) in checks.items():
+                    error = hamiltonian_field(model, val) - target
+                    score = error.square().mean().item()
+                    label = (
+                        "validation_mse" if key == "angle" else key + "_mse"
+                    )
+                    row[label] = score
+                    if score < best_loss[key]:
+                        best_loss[key] = score
+                        best[key] = deepcopy(model).eval()
+                history.append(row)
             if update == config.updates:
                 break
 
-    if best_state is None:
+    if len(best) != len(checks):
         raise RuntimeError(
             "Training did not produce a finite validation checkpoint."
         )
-    model.load_state_dict(best_state)
-    return model.eval(), history
+    return best, history
 
 
 @torch.no_grad()
@@ -117,7 +152,7 @@ def integrate_rk4(
         raise ValueError(
             "Expected one time step per orbit and positive step count."
         )
-    if torch.any(step <= 0):
+    if torch.any(step <= 0) or not torch.isfinite(step).all():
         raise ValueError("Time-step sizes must be positive.")
     h = step[:, None]
     # Classical RK4: Hairer, Norsett and Wanner, Solving ODE I, section II.1.
@@ -125,6 +160,8 @@ def integrate_rk4(
     for _ in range(steps):
         state = trajectory[-1]
         k1 = field(state)
+        if k1.shape != state.shape:
+            raise ValueError("Field and state shapes must agree.")
         k2 = field(state + h * k1 / 2)
         k3 = field(state + h * k2 / 2)
         k4 = field(state + h * k3)

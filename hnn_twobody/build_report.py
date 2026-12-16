@@ -17,6 +17,12 @@ from .report_plots import (
     plot_trajectory_example,
 )
 from .report_data import write_report_data
+from .study import Study, train
+from .measure import evaluate, collect
+from .study_report import update_report
+from .physics import Trial, train_physics
+from .physics_eval import measure_physics
+from .physics_report import report_physics
 
 
 def build_pdf(report: Path, pdflatex: str, font_maps: list[str]) -> None:
@@ -49,7 +55,14 @@ def build_pdf(report: Path, pdflatex: str, font_maps: list[str]) -> None:
         log = (Path(directory) / "report.log").read_text(
             encoding="utf-8", errors="replace"
         )
-        if "There were undefined references" in log:
+        if any(
+            s in log
+            for s in (
+                "There were undefined references",
+                "There were undefined citations",
+                "Missing character:",
+            )
+        ):
             raise RuntimeError("The PDF contains undefined references.")
         shutil.copyfile(
             Path(directory) / "report.pdf", report / "coursework.pdf"
@@ -61,6 +74,8 @@ def main() -> None:
     parser.add_argument("--pdflatex", default="pdflatex")
     parser.add_argument("--font-map", action="append", default=[])
     parser.add_argument("--reuse-results", action="store_true")
+    parser.add_argument("--workers", type=int, default=2)
+    parser.add_argument("--cache", type=Path, default=Path(".study-cache"))
     args = parser.parse_args()
     engine = shutil.which(args.pdflatex)
     if engine is None:
@@ -73,6 +88,13 @@ def main() -> None:
     figures = report / "figures"
     if not args.reuse_results:
         run(results, figures, pilot=False)
+        cfg = Study()
+        train(args.cache, cfg, args.workers)
+        evaluate(args.cache, cfg, args.workers)
+        collect(args.cache, results / "extended", cfg)
+        trial = Trial(study=cfg)
+        train_physics(args.cache, trial, args.workers)
+        measure_physics(args.cache, results / "physics", trial, args.workers)
     plot_field_comparison(
         pd.read_csv(results / "metrics.csv"), OrbitDesign(), figures
     )
@@ -81,6 +103,8 @@ def main() -> None:
         pd.read_csv(results / "example_trajectory.csv"), figures
     )
     write_report_data(results, report / "generated")
+    update_report(root)
+    report_physics(root)
     build_pdf(report, engine, args.font_map)
     print(f"PDF: {report / 'coursework.pdf'}")
 

@@ -1,5 +1,5 @@
 
-\documentclass[a4paper,article,14pt]{extarticle}
+\documentclass[a4paper,14pt]{extarticle}
 % Keep equation link destinations unique with autonum.
 \PassOptionsToPackage{hypertexnames=false}{hyperref}
 \usepackage{spbudiploma_tempora}
@@ -10,11 +10,15 @@
 \usepackage{amsthm,amssymb, amsmath}
 \usepackage{textcomp}
 
+\hypersetup{hidelinks}
+\setlength{\emergencystretch}{2em}
+\raggedbottom
 \input{generated/values}
+\input{generated/study_values}
 
 \begin{document}
 \input{titlepage.tex}
-\tableofcontents
+{\small\tableofcontents}
 \pagebreak
 
 \input{sections/introduction}
@@ -22,6 +26,9 @@
 \input{sections/literature}
 \input{sections/method}
 \input{sections/results}
+\input{sections/physics}
 \input{sections/conclusion}
+\clearpage
+\phantomsection
 \input{sections/references}
 \end{document}

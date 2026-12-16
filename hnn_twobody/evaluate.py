@@ -1,10 +1,10 @@
 from dataclasses import replace
-from math import tau
 
 import numpy as np
 import torch
 
 from .config import Integration, OrbitDesign
+from .diagnostics import sector_mask
 from .kepler import (
     FloatArray,
     Orbit,
@@ -40,13 +40,7 @@ def _max_relative_change(values: FloatArray) -> float:
 def field_metrics(
     field: TensorField, orbits: list[Orbit], design: OrbitDesign
 ) -> list[dict[str, float]]:
-    phase_grid = (
-        np.arange(design.field_test_points) * tau / design.field_test_points
-    )
-    wrapped = (phase_grid + np.pi) % tau - np.pi
-    in_periapsis = np.abs(wrapped) <= np.deg2rad(
-        design.periapsis_half_angle_deg
-    )
+    in_periapsis = sector_mask(design)
     state = np.stack(
         [
             sample_orbit(

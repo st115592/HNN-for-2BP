@@ -1,0 +1,74 @@
+{
+  "study": {
+    "design": {
+      "orbit_seed": 102,
+      "semimajor_axis": [
+        0.85,
+        1.15
+      ],
+      "eccentricity_edges": [
+        0.1,
+        0.28,
+        0.47,
+        0.65
+      ],
+      "train_count": 64,
+      "validation_count": 16,
+      "test_count": 24,
+      "training_sizes": [
+        64,
+        32
+      ],
+      "validation_points": 128,
+      "field_test_points": 180,
+      "periapsis_half_angle_deg": 30.0
+    },
+    "training": {
+      "width": 64,
+      "batch_size": 256,
+      "updates": 6400,
+      "validation_interval": 160,
+      "learning_rate": 0.001,
+      "seeds": [
+        12,
+        73,
+        113,
+        151,
+        197,
+        241,
+        283,
+        337
+      ]
+    },
+    "integration": {
+      "steps_per_period": 256,
+      "periods": 5,
+      "refinement_factor": 2
+    },
+    "units": {
+      "length_m": 10000000.0,
+      "gravitational_parameter_m3_s2": 400000000000000.0
+    },
+    "alphas": [
+      0.0,
+      0.5,
+      1.0,
+      1.5,
+      2.0,
+      2.5,
+      3.0
+    ],
+    "selection": 48,
+    "final": 96,
+    "quadrature": 8192,
+    "bootstrap": 5000,
+    "random_seed": 47112
+  },
+  "points": 64,
+  "independent": 96,
+  "map_nodes": 181,
+  "map_radii": [
+    0.4,
+    1.8
+  ]
+}
