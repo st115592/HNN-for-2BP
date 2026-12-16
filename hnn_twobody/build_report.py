@@ -23,6 +23,9 @@ from .study_report import update_report
 from .physics import Trial, train_physics
 from .physics_eval import measure_physics
 from .physics_report import report_physics
+from .windows import ArcStudy, train_arcs
+from .window_eval import collect_arcs
+from .window_report import report_arcs
 
 
 def build_pdf(report: Path, pdflatex: str, font_maps: list[str]) -> None:
@@ -95,6 +98,9 @@ def main() -> None:
         trial = Trial(study=cfg)
         train_physics(args.cache, trial, args.workers)
         measure_physics(args.cache, results / "physics", trial, args.workers)
+        arcs = ArcStudy(trial=trial)
+        train_arcs(args.cache, arcs, args.workers)
+        collect_arcs(args.cache, results / "windows", arcs, args.workers)
     plot_field_comparison(
         pd.read_csv(results / "metrics.csv"), OrbitDesign(), figures
     )
@@ -105,6 +111,7 @@ def main() -> None:
     write_report_data(results, report / "generated")
     update_report(root)
     report_physics(root)
+    report_arcs(root)
     build_pdf(report, engine, args.font_map)
     print(f"PDF: {report / 'coursework.pdf'}")
 

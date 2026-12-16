@@ -21,13 +21,12 @@ from .kepler import Orbit, state_at_time, FloatArray
 from .diagnostics import orbital_errors, local_errors, norm, rms
 
 
-class FrozenField:
+class NetworkField:
     """Explicit chain rule for the two tanh layers in HamiltonianNetwork."""
 
     def __init__(self, model: HamiltonianNetwork) -> None:
         self.known_kinetic = model.known_kinetic
         self.first, self.second, self.last = model.layers[::2]
-        model.requires_grad_(False)
 
     def __call__(self, x: Tensor) -> Tensor:
         # Chain rule for dH/dx (Greydanus et al. 2019, eq. 1-2).
@@ -41,6 +40,14 @@ class FrozenField:
         if self.known_kinetic:
             return torch.cat((x[..., 2:], -grad), dim=-1)
         return torch.cat((grad[..., 2:], -grad[..., :2]), dim=-1)
+
+
+class FrozenField(NetworkField):
+    """Same field for inference, without gradients for the parameters."""
+
+    def __init__(self, model: HamiltonianNetwork) -> None:
+        super().__init__(model)
+        model.requires_grad_(False)
 
 
 @lru_cache(maxsize=1)
