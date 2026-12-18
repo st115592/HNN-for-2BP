@@ -17,6 +17,11 @@ from .return_time import generate_return, refine_case
 from .correction import generate_check, generate_additional
 from .contrasts import summarize
 from .probe_plots import draw
+from .architecture_study import (
+    Comparison,
+    generate as generate_architectures,
+    summarize as summarize_architectures,
+)
 
 
 def build_pdf(report: Path, pdflatex: str, font_maps: list[str]) -> None:
@@ -93,7 +98,14 @@ def main() -> None:
         refine_case(args.cache, out)
         generate_check(args.cache, out, args.workers)
         generate_additional(args.cache, out, args.workers)
+        generate_architectures(
+            args.cache / "architectures",
+            results / "architectures",
+            args.workers,
+            Comparison(trial=trial),
+        )
     summarize(results)
+    summarize_architectures(results / "architectures", Comparison())
     draw(root)
     build_pdf(report, engine, args.font_map)
     print(f"PDF: {report / 'coursework.pdf'}")

@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from typing import TypeAlias
+from typing import TypeAlias, TypeVar
 
 import torch
 from torch import Tensor, nn
@@ -8,6 +8,7 @@ from .config import Training
 from .kepler import FloatArray, exact_field
 
 TensorField: TypeAlias = Callable[[Tensor], Tensor]
+Model = TypeVar("Model", bound=nn.Module)
 
 
 class HamiltonianNetwork(nn.Module):
@@ -67,11 +68,32 @@ def fit_paired(
     weights: FloatArray | None = None,
 ) -> tuple[dict[str, HamiltonianNetwork], list[dict[str, float | int]]]:
     """Choose one checkpoint per validation measure along one training run."""
+    return fit_models(
+        train_states,
+        validation,
+        config,
+        seed,
+        lambda: HamiltonianNetwork(config.width, known_kinetic),
+        hamiltonian_field,
+        weights,
+    )
+
+
+def fit_models(
+    train_states: FloatArray,
+    validation: dict[str, FloatArray],
+    config: Training,
+    seed: int,
+    build_model: Callable[[], Model],
+    predict: Callable[[Model, Tensor, bool], Tensor],
+    weights: FloatArray | None = None,
+) -> tuple[dict[str, Model], list[dict[str, float | int]]]:
+    """Train a vector-field predictor using the shared validation protocol."""
     from copy import deepcopy
 
     torch.manual_seed(seed)
     shuffle = torch.Generator().manual_seed(seed)
-    model = HamiltonianNetwork(config.width, known_kinetic)
+    model = build_model()
     optimizer = torch.optim.Adam(model.parameters(), lr=config.learning_rate)
     train = torch.from_numpy(train_states)
     train_target = torch.from_numpy(exact_field(train_states))
@@ -104,9 +126,7 @@ def fit_paired(
         order = torch.randperm(len(train), generator=shuffle)
         for indices in order.split(config.batch_size):
             optimizer.zero_grad(set_to_none=True)
-            prediction = hamiltonian_field(
-                model, train[indices], differentiable=True
-            )
+            prediction = predict(model, train[indices], True)
             errors = (prediction - train_target[indices]).square()
             if importance is not None:
                 errors = errors * importance[indices, None]
@@ -120,7 +140,7 @@ def fit_paired(
             ):
                 row = {"update": update, "batch_mse": loss.item()}
                 for key, (val, target) in checks.items():
-                    error = hamiltonian_field(model, val) - target
+                    error = predict(model, val, False) - target
                     score = error.square().mean().item()
                     label = (
                         "validation_mse" if key == "angle" else key + "_mse"

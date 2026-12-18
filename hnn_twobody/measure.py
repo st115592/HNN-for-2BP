@@ -7,6 +7,7 @@ from functools import lru_cache
 import csv
 import json
 from pathlib import Path
+from typing import Protocol
 import platform
 import time
 import os
@@ -50,6 +51,14 @@ class FrozenField(NetworkField):
         model.requires_grad_(False)
 
 
+class PhaseField(Protocol):
+    """A phase-space vector field indicating whether dq/dt=p is enforced."""
+
+    known_kinetic: bool
+
+    def __call__(self, x: Tensor) -> Tensor: ...
+
+
 @lru_cache(maxsize=1)
 def inputs(cfg: Study) -> tuple[list[Orbit], FloatArray, Tensor]:
     sets = split_orbits(cfg)
@@ -74,7 +83,7 @@ def reference_inputs(
 
 
 def diagnose(
-    field: FrozenField,
+    field: PhaseField,
     cfg: Study,
     refine: bool,
     extra: tuple[list[Orbit], FloatArray, Tensor] | None = None,
