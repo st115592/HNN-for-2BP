@@ -7,25 +7,16 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import pandas as pd
-
-from .config import OrbitDesign
-from .experiment import run
-from .report_plots import (
-    plot_field_comparison,
-    plot_training,
-    plot_trajectory_example,
-)
-from .report_data import write_report_data
-from .study import Study, train
-from .measure import evaluate, collect
-from .study_report import update_report
 from .physics import Trial, train_physics
 from .physics_eval import measure_physics
-from .physics_report import report_physics
-from .windows import ArcStudy, train_arcs
-from .window_eval import collect_arcs
-from .window_report import report_arcs
+from .physics_stats import analyze_physics
+from .study import Study, train
+from .attribution import run_probes
+from .impulses import generate
+from .return_time import generate_return, refine_case
+from .correction import generate_check
+from .contrasts import summarize
+from .probe_plots import draw
 
 
 def build_pdf(report: Path, pdflatex: str, font_maps: list[str]) -> None:
@@ -88,30 +79,21 @@ def main() -> None:
     root = Path(__file__).resolve().parents[1]
     report = root / "report"
     results = root / "results"
-    figures = report / "figures"
+    out = results / "probes"
     if not args.reuse_results:
-        run(results, figures, pilot=False)
         cfg = Study()
         train(args.cache, cfg, args.workers)
-        evaluate(args.cache, cfg, args.workers)
-        collect(args.cache, results / "extended", cfg)
         trial = Trial(study=cfg)
         train_physics(args.cache, trial, args.workers)
         measure_physics(args.cache, results / "physics", trial, args.workers)
-        arcs = ArcStudy(trial=trial)
-        train_arcs(args.cache, arcs, args.workers)
-        collect_arcs(args.cache, results / "windows", arcs, args.workers)
-    plot_field_comparison(
-        pd.read_csv(results / "metrics.csv"), OrbitDesign(), figures
-    )
-    plot_training(pd.read_csv(results / "training.csv"), figures)
-    plot_trajectory_example(
-        pd.read_csv(results / "example_trajectory.csv"), figures
-    )
-    write_report_data(results, report / "generated")
-    update_report(root)
-    report_physics(root)
-    report_arcs(root)
+        analyze_physics(results / "physics", trial)
+        run_probes(args.cache, out, args.workers)
+        generate(args.cache, out)
+        generate_return(args.cache, out)
+        refine_case(args.cache, out)
+        generate_check(args.cache, out, args.workers)
+    summarize(results)
+    draw(root)
     build_pdf(report, engine, args.font_map)
     print(f"PDF: {report / 'coursework.pdf'}")
 
