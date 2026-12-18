@@ -125,3 +125,44 @@ def test_radial_correction() -> None:
     torch.testing.assert_close(
         corrected(z, gravity(z), axes, Probe()), gravity(z)
     )
+
+
+def test_additional_orbits_do_not_overlap() -> None:
+    from hnn_twobody.correction import additional_orbits
+    from hnn_twobody.physics_eval import fresh
+    from hnn_twobody.study import split_orbits
+
+    cfg = Probe()
+    orbits = additional_orbits(cfg)
+    main = {o.identifier for o in fresh(cfg.trial)}
+    sets = split_orbits(cfg.trial.study)
+    training = {
+        o.identifier for key in ("train", "validation") for o in sets[key]
+    }
+    ids = {o.identifier for o in orbits}
+    assert len(orbits) == len(ids) == 32
+    assert ids.isdisjoint(main | training)
+    assert all(o.band == 2 for o in orbits)
+
+
+def test_update_only_refined_mask() -> None:
+    from hnn_twobody.return_time import replace_refined_row
+
+    data = pd.DataFrame(
+        {
+            "orbit": ["test-218", "test-218", "test-219"],
+            "alpha": [3.0, 3.0, 3.0],
+            "seed": [12, 12, 12],
+            "mode": ["apo", "full", "apo"],
+            "pos_full": [0.72, 0.4, 0.5],
+            "phase_deg": [200.0, 10.0, 20.0],
+            "step_difference": [28.0, 0.001, 0.002],
+        }
+    )
+    metrics = pd.DataFrame({"pos_full": [0.849], "phase_deg": [42.0]})
+    replace_refined_row(data, "test-218", 3.0, 12, metrics)
+    np.testing.assert_allclose(data.pos_full, [0.849, 0.4, 0.5])
+    np.testing.assert_allclose(data.phase_deg, [42.0, 10.0, 20.0])
+    np.testing.assert_allclose(data.step_difference, [28.0, 0.001, 0.002])
+    with pytest.raises(ValueError):
+        replace_refined_row(data, "unknown", 3.0, 12, metrics)

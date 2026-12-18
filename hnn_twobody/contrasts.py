@@ -165,6 +165,25 @@ def summarize(results: Path) -> None:
         ].median().groupby(level=[0, 1]).mean().to_csv(
             out / "check.csv", float_format="%.10g"
         )
+    if (out / "additional.csv").exists():
+        from .physics_stats import interaction
+        from .physics import Trial
+
+        extra = pd.read_csv(out / "additional.csv")
+        parts = [
+            extra[(extra["mode"] == mode) & (extra.alpha == alpha)]
+            for mode in ("full", "corrected")
+            for alpha in (3.0, 0.0)
+        ]
+        effect, low, high = interaction(parts, "pos_full", Trial())
+        pd.DataFrame([dict(effect=effect, lower=low, upper=high)]).to_csv(
+            out / "additional_gap.csv", index=False, float_format="%.10g"
+        )
+        extra.groupby(["mode", "alpha", "seed"])[
+            ["pos_full", "period", "phase_deg"]
+        ].median().groupby(level=[0, 1]).mean().to_csv(
+            out / "additional_summary.csv", float_format="%.10g"
+        )
     pd.concat(frames).to_csv(
         out / "contrasts.csv", index=False, float_format="%.10g"
     )

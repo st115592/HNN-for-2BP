@@ -14,7 +14,7 @@ from .study import Study, train
 from .attribution import run_probes
 from .impulses import generate
 from .return_time import generate_return, refine_case
-from .correction import generate_check
+from .correction import generate_check, generate_additional
 from .contrasts import summarize
 from .probe_plots import draw
 
@@ -92,6 +92,7 @@ def main() -> None:
         generate_return(args.cache, out)
         refine_case(args.cache, out)
         generate_check(args.cache, out, args.workers)
+        generate_additional(args.cache, out, args.workers)
     summarize(results)
     draw(root)
     build_pdf(report, engine, args.font_map)

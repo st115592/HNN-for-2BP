@@ -70,7 +70,7 @@ def draw(root: Path) -> None:
         "kind=='potential' and not weighted"
     )
     fig, axes = panels(
-        ["Ускорение у перицентра, %", "Положение за пять периодов, %"]
+        ["Ошибка ускорения, %", "Ошибка положения,\n% большой полуоси"]
     )
     for ax, key in zip(axes, ["acc_peri", "pos_full"]):
         for i, d in data.groupby("band"):
@@ -102,6 +102,7 @@ def draw(root: Path) -> None:
         ax.set_xticks([0, 90, 180, 270, 360])
         ax.set_xlabel("Истинная аномалия, градусы")
         ax.set_ylim(bottom=0)
+        ax.set_ylabel(r"Безразмерная чувствительность $S_b(5)$")
     axes[0].legend(frameon=False, ncol=2, loc="upper center", fontsize=9)
     axes[0].set_ylim(top=10)
     save(fig, "impulse")
@@ -124,7 +125,7 @@ def draw(root: Path) -> None:
     axes[0].legend(frameon=False)
     save(fig, "components")
     fig, axes = panels(
-        ["Угловая ошибка, градусы", "Положение за пять периодов, %"]
+        ["Угловая ошибка, градусы", "Ошибка положения,\n% большой полуоси"]
     )
     raw = pd.read_csv(src / "physics/by_seed.csv").query(
         "band==2 and kind=='potential' and not weighted"
@@ -151,7 +152,7 @@ def draw(root: Path) -> None:
     save(fig, "growth")
     response = pd.read_csv(src / "probes/response.csv")
     fig, axes = panels(
-        ["Вклад в ошибку времени, %", "Проверка на вытянутых орбитах"], 3.7
+        ["Радиальный вклад у апоцентра", "Проверка на вытянутых орбитах"], 3.7
     )
     for i, d in response.groupby("band"):
         axes[0].plot(
@@ -163,6 +164,7 @@ def draw(root: Path) -> None:
         )
     axes[0].set_xticks(cfg.alphas)
     axes[0].set_xlabel("Показатель α")
+    axes[0].set_ylabel("Вклад, % периода")
     axes[0].legend(frameon=False, title="Вытянутость")
     initial = data.query("band==2 and alpha in [0,3]").sort_values("alpha")
     final = (
@@ -188,7 +190,7 @@ def draw(root: Path) -> None:
     axes[1].set_xticks([0, 1], ["α = 0", "α = 3"])
     axes[1].set_ylim(0, 55)
     axes[1].legend(frameon=False, loc="upper left")
-    axes[1].set_xlabel("Ошибка положения, % большой полуоси")
+    axes[1].set_ylabel("Ошибка положения, % большой полуоси")
     save(fig, "diagnosis")
 
 

@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import torch
 
-from .attribution import Probe, projected
+from .attribution import Probe, projected, trajectory_metrics
 from .diagnostics import norm
 from .kepler import Orbit, state_at_time, exact_field, FloatArray
 from .measure import FrozenField
@@ -152,6 +152,7 @@ def refine_case(
     root: Path, out: Path, cfg: Probe = Probe(), identifier: str = "test-218"
 ) -> None:
     """Follow up on the largest masked refinement discrepancy."""
+    torch.set_num_threads(1)
     o = next(o for o in fresh(cfg.trial) if o.identifier == identifier)
     c = cfg.trial.study
     run = Run("potential", max(c.alphas), False, c.training.seeds[0])
@@ -223,6 +224,36 @@ def refine_case(
             )
         )
     pd.DataFrame(rows).to_csv(out / "refinement.csv", index=False)
+    reference = state_at_time(o, times)[None, :, :]
+    metrics = trajectory_metrics(
+        [o], sol.y.T[None, :, :], reference, c.integration.steps_per_period
+    )
+    # Preserve the fixed-step convergence check; use the converged trajectory
+    # for all reported position, phase, contour and return-time metrics.
+    target = out / "masks.csv"
+    data = pd.read_csv(target)
+    replace_refined_row(data, identifier, run.alpha, run.seed, metrics)
+    data.to_csv(target, index=False, float_format="%.11g")
+
+
+def replace_refined_row(
+    data: pd.DataFrame,
+    identifier: str,
+    alpha: float,
+    seed: int,
+    metrics: pd.DataFrame,
+) -> None:
+    match = (
+        (data.orbit == identifier)
+        & (data.alpha == alpha)
+        & (data.seed == seed)
+        & (data["mode"] == "apo")
+    )
+    if match.sum() != 1 or len(metrics) != 1:
+        raise ValueError("Expected one matching masked trajectory")
+    if not set(metrics.columns).issubset(data.columns):
+        raise ValueError("Unexpected trajectory metrics")
+    data.loc[match, metrics.columns] = metrics.to_numpy()
 
 
 if __name__ == "__main__":

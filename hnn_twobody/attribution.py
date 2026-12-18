@@ -13,6 +13,7 @@ from torch import Tensor
 
 from .diagnostics import orbital_errors, rms
 from .measure import FrozenField, reference_inputs
+from .kepler import Orbit, FloatArray
 from .model import HamiltonianNetwork, integrate_rk4, TensorField
 from .physics import Run, Trial, designs
 from .physics_eval import fresh
@@ -82,6 +83,28 @@ def projected(field: TensorField, axes: Tensor, cfg: Probe) -> TensorField:
     return evaluate
 
 
+def trajectory_metrics(
+    orbits: list[Orbit], path: FloatArray, reference: FloatArray, n: int
+) -> pd.DataFrame:
+    """Common diagnostics at the original uniform time samples."""
+    if path.shape != reference.shape or n < 1:
+        raise ValueError("Unmatched orbit rollouts")
+    q = path[:, :, :2]
+    stats = orbital_errors(orbits, q, path[:, :, 2:], reference[:, :, :2], n)
+    df = pd.DataFrame(stats)[
+        ["pos_full", "period_signed", "period", "phase_deg", "shape", "timing"]
+    ]
+    angle = np.unwrap(np.arctan2(q[:, :, 1], q[:, :, 0]), axis=1)
+    angle -= np.unwrap(
+        np.arctan2(reference[:, :, 1], reference[:, :, 0]), axis=1
+    )
+    angle -= angle[:, :1].copy()
+    for j in range(1, (path.shape[1] - 1) // n + 1):
+        df[f"phase_{j}"] = np.rad2deg(rms(angle[:, : j * n + 1]))
+    df["end_deg"] = np.rad2deg(angle[:, -1])
+    return df
+
+
 def simulate(job: tuple[Path, Probe, Run]) -> pd.DataFrame:
     root, cfg, run = job
     torch.set_num_threads(1)
@@ -119,23 +142,7 @@ def simulate(job: tuple[Path, Probe, Run]) -> pd.DataFrame:
     frames = []
     for i, mode in enumerate(MODES):
         q = paths[i, :, :, :2]
-        stats = orbital_errors(orbits, q, paths[i, :, :, 2:], ref[:, :, :2], n)
-        df = pd.DataFrame(stats)[
-            [
-                "pos_full",
-                "period_signed",
-                "period",
-                "phase_deg",
-                "shape",
-                "timing",
-            ]
-        ]
-        angle = np.unwrap(np.arctan2(q[:, :, 1], q[:, :, 0]), axis=1)
-        angle -= np.unwrap(np.arctan2(ref[:, :, 1], ref[:, :, 0]), axis=1)
-        angle -= angle[:, :1].copy()
-        for j in range(1, c.integration.periods + 1):
-            df[f"phase_{j}"] = np.rad2deg(rms(angle[:, : j * n + 1]))
-        df["end_deg"] = np.rad2deg(angle[:, -1])
+        df = trajectory_metrics(orbits, paths[i], ref, n)
         df["step_difference"] = (
             rms(np.linalg.norm(q - fine[i, :, :, :2], axis=2)) / axes
             if check
